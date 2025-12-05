@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>English Dictation Buddy</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & Babel -->
+    <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.2.0",
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+        "lucide-react": "https://esm.sh/lucide-react@0.300.0"
+      }
+    }
+    </script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Global Styles -->
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f9fafb;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fadeIn {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+        
+        @keyframes bounceShort {
+            0%, 100% { transform: translate(-50%, 0); }
+            50% { transform: translate(-50%, -5px); }
+        }
+        .animate-bounce-short {
+            animation: bounceShort 0.5s infinite;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake {
+            animation: shake 0.3s ease-in-out;
+        }
+        
+        /* Custom scrollbar for better look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c1c1c1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8; 
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { Volume2, Play, RefreshCw, Eraser, Star, Book, Pencil, Smile, Layers, MessageCircle, Grid, Music } from 'lucide-react';
+
+        // --- Data & Configuration ---
+
+        const PART_A_DATA = [
+            { id: 1, word: "pencils", syllables: ["pen", "cils"], emoji: "✏️" },
+            { id: 2, word: "a school bag", syllables: ["a", "school", "bag"], emoji: "🎒" },
+            { id: 3, word: "an eraser", syllables: ["an", "e", "ra", "ser"], emoji: "🧼" },
+            { id: 4, word: "a book", syllables: ["a", "book"], emoji: "📖" },
+            { id: 5, word: "rulers", syllables: ["ru", "lers"], emoji: "📏" },
+            { id: 6, word: "toys", syllables: ["toys"], emoji: "🧸" },
+            { id: 7, word: "dolls", syllables: ["dolls"], emoji: "🎎" },
+            { id: 8, word: "a robot", syllables: ["a", "ro", "bot"], emoji: "🤖" },
+            { id: 9, word: "do not", syllables: ["do", "not"], emoji: "🚫" },
+            { id: 10, word: "look at", syllables: ["look", "at"], emoji: "👀" },
+        ];
+
+        const PART_B_DATA = [
+            { 
+                id: 1, 
+                text: "How many balls are there? There are five balls.",
+                words: [
+                { w: "How", s: ["How"] }, { w: "many", s: ["ma", "ny"] }, { w: "balls", s: ["balls"] }, 
+                { w: "are", s: ["are"] }, { w: "there?", s: ["there?"] },
+                { w: "There", s: ["There"] }, { w: "are", s: ["are"] }, { w: "five", s: ["five"] }, 
+                { w: "balls.", s: ["balls."] }
+                ]
+            },
+            { 
+                id: 2, 
+                text: "Ken has seven green pens. I have a pencil case.",
+                words: [
+                { w: "Ken", s: ["Ken"] }, { w: "has", s: ["has"] }, { w: "seven", s: ["se", "ven"] }, 
+                { w: "green", s: ["green"] }, { w: "pens.", s: ["pens."] },
+                { w: "I", s: ["I"] }, { w: "have", s: ["have"] }, { w: "a", s: ["a"] }, 
+                { w: "pencil", s: ["pen", "cil"] }, { w: "case.", s: ["case."] }
+                ]
+            }
+        ];
+
+        // Optimized Phonics Mapping (Letterland Style)
+        const PHONIC_SOUNDS = {
+            // Part C
+            "c": "kuh", 
+            "k": "kuh", 
+            "d": "duh", 
+            "m": "mm",  
+            "g": "guh", 
+
+            // Part D Vowels
+            "e": "eh", 
+            "i": "ih", 
+            "o": "aw", 
+            "u": "uh", 
+
+            // Part D Consonants
+            "r": "ruh", 
+            "s": "sss", 
+            "p": "puh", 
+            "n": "nnn", 
+
+            // Fallbacks
+            "a": "ah", 
+            "b": "buh",
+            "f": "fff",
+            "h": "huh",
+            "j": "juh",
+            "l": "lll",
+            "q": "kwuh",
+            "t": "tuh",
+            "v": "vvv",
+            "w": "wuh",
+            "x": "ks",
+            "y": "yuh",
+            "z": "zzz",
+        };
+
+        const PART_C_DATA = {
+            "c / k": {
+                soundKey: "k", // Map to "kuh"
+                ipa: "/k/",
+                display: "c / k", // Lowercase display
+                words: [
+                { text: "kangaroo", highlight: ["k"], emoji: "🦘" },
+                { text: "kite", highlight: ["k"], emoji: "🪁" },
+                { text: "cat", highlight: ["c"], emoji: "🐱" },
+                { text: "cake", highlight: ["c"], emoji: "🍰" }
+                ]
+            },
+            "d": {
+                soundKey: "d",
+                ipa: "/d/",
+                display: "d",
+                words: [
+                { text: "dog", highlight: ["d"], emoji: "🐕" },
+                { text: "dolphin", highlight: ["d"], emoji: "🐬" },
+                { text: "doll", highlight: ["d"], emoji: "🎎" },
+                { text: "duck", highlight: ["d"], emoji: "🦆" }
+                ]
+            },
+            "m": {
+                soundKey: "m",
+                ipa: "/m/",
+                display: "m",
+                words: [
+                { text: "mouth", highlight: ["m"], emoji: "👄" },
+                { text: "mouse", highlight: ["m"], emoji: "🐁" },
+                { text: "monkey", highlight: ["m"], emoji: "🐒" },
+                { text: "mat", highlight: ["m"], emoji: "🧘" }
+                ]
+            },
+            "g": {
+                soundKey: "g",
+                ipa: "/g/",
+                display: "g",
+                words: [
+                { text: "girl", highlight: ["g"], emoji: "👧" },
+                { text: "game", highlight: ["g"], emoji: "🎮" },
+                { text: "get", highlight: ["g"], emoji: "🤲" },
+                { text: "grape", highlight: ["g"], emoji: "🍇" }
+                ]
+            }
+        };
+
+        const PART_D_LETTERS = {
+            vowels: ['e', 'i', 'o', 'u'], 
+            consonants: ['r', 's', 'p', 'n']
+        };
+
+        // --- Helper: Robust Speech Function ---
+        const speakText = (text, rate = 1.0, onStart, onEnd) => {
+            if (!('speechSynthesis' in window)) {
+                console.warn("Browser does not support text-to-speech.");
+                return;
+            }
+
+            // Cancel any ongoing speech to prevent overlap errors
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            
+            // Try to find a good English voice
+            const voices = window.speechSynthesis.getVoices();
+            const enVoice = voices.find(v => v.lang === 'en-US') || voices.find(v => v.lang.startsWith('en'));
+            if (enVoice) {
+                utterance.voice = enVoice;
+            }
+
+            utterance.lang = 'en-US';
+            utterance.rate = rate;
+
+            if (onStart) utterance.onstart = onStart;
+            if (onEnd) utterance.onend = onEnd;
+            
+            // Error handling to suppress "interrupted" or "canceled" errors
+            utterance.onerror = (e) => {
+                if (e.error !== 'interrupted' && e.error !== 'canceled') {
+                    console.warn("Speech synthesis warning:", e.error);
+                }
+                if (onEnd) onEnd(); // Reset state even on error
+            };
+
+            window.speechSynthesis.speak(utterance);
+        };
+
+
+        // --- Components ---
+
+        const SpeechButton = ({ text, pronunciation, label = "", speed = 1.0, className = "" }) => {
+            const [speaking, setSpeaking] = useState(false);
+
+            // Load voices on mount to ensure they are ready
+            useEffect(() => {
+                if ('speechSynthesis' in window) {
+                window.speechSynthesis.getVoices();
+                }
+            }, []);
+
+            const handleClick = (e) => {
+                e.stopPropagation();
+                const textToSpeak = pronunciation || text;
+                speakText(
+                textToSpeak, 
+                speed, 
+                () => setSpeaking(true), 
+                () => setSpeaking(false)
+                );
+            };
+
+            return (
+                <button 
+                onClick={handleClick} 
+                className={`flex items-center justify-center gap-2 transition-all active:scale-95 ${speaking ? 'text-green-600 animate-pulse' : 'text-blue-600 hover:text-blue-800'} ${className}`}
+                title="Listen"
+                >
+                <Volume2 size={24} />
+                {label && <span className="font-medium">{label}</span>}
+                </button>
+            );
+        };
+
+        // --- Part A Component ---
+        const VocabularySection = () => {
+            const [showSyllables, setShowSyllables] = useState(false);
+
+            return (
+                <div className="space-y-6 animate-fadeIn">
+                <div className="flex items-center justify-between bg-blue-50 p-4 rounded-xl shadow-sm">
+                    <h2 className="text-2xl font-bold text-blue-800 flex items-center gap-2">
+                    <Book className="w-6 h-6" /> Part A: Vocabulary
+                    </h2>
+                    <div className="flex items-center gap-3">
+                    <span className="text-sm font-medium text-gray-600">Syllable Mode</span>
+                    <button 
+                        onClick={() => setShowSyllables(!showSyllables)}
+                        className={`w-14 h-8 flex items-center rounded-full p-1 duration-300 ${showSyllables ? 'bg-green-500' : 'bg-gray-300'}`}
+                    >
+                        <div className={`bg-white w-6 h-6 rounded-full shadow-md transform duration-300 ${showSyllables ? 'translate-x-6' : ''}`}></div>
+                    </button>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {PART_A_DATA.map((item) => (
+                    <div key={item.id} className="bg-white p-6 rounded-2xl shadow-md border-2 border-transparent hover:border-blue-200 transition-all hover:shadow-lg flex items-center justify-between group">
+                        <div className="flex items-center gap-4">
+                        <span className="text-4xl">{item.emoji}</span>
+                        <div>
+                            <span className="text-gray-400 text-xs font-bold block mb-1">#{item.id}</span>
+                            <div className="text-xl font-bold text-gray-800">
+                            {showSyllables ? (
+                                <span className="flex flex-wrap gap-1">
+                                {item.syllables.map((s, i) => (
+                                    <span key={i} className="bg-yellow-100 px-1 rounded text-blue-900 border-b-2 border-yellow-300">
+                                    {s}
+                                    </span>
+                                ))}
+                                </span>
+                            ) : (
+                                item.word
+                            )}
+                            </div>
+                        </div>
+                        </div>
+                        <SpeechButton text={item.word} className="p-3 bg-blue-50 rounded-full group-hover:bg-blue-100" />
+                    </div>
+                    ))}
+                </div>
+                </div>
+            );
+        };
+
+        // --- Part B Component ---
+        const SentenceSection = () => {
+            const [selectedWord, setSelectedWord] = useState(null);
+
+            return (
+                <div className="space-y-6 animate-fadeIn">
+                <div className="bg-purple-50 p-4 rounded-xl shadow-sm">
+                    <h2 className="text-2xl font-bold text-purple-800 flex items-center gap-2">
+                    <MessageCircle className="w-6 h-6" /> Part B: Sentences
+                    </h2>
+                    <p className="text-purple-600 mt-1">Click the speaker to hear the sentence. Click words to see syllables.</p>
+                </div>
+
+                <div className="space-y-6">
+                    {PART_B_DATA.map((sentence) => (
+                    <div key={sentence.id} className="bg-white p-6 rounded-2xl shadow-lg border-l-8 border-purple-400">
+                        <div className="flex flex-col gap-4">
+                        <div className="flex flex-wrap gap-2 text-xl md:text-2xl font-medium leading-relaxed text-gray-800">
+                            {sentence.words.map((wordObj, idx) => (
+                            <span 
+                                key={idx}
+                                onClick={() => setSelectedWord(selectedWord === wordObj ? null : wordObj)}
+                                className={`cursor-pointer px-1 rounded transition-colors relative
+                                ${selectedWord === wordObj ? 'bg-yellow-200 text-purple-900' : 'hover:bg-gray-100'}
+                                `}
+                            >
+                                {wordObj.w}
+                                {selectedWord === wordObj && (
+                                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 bg-black text-white text-sm px-3 py-1 rounded-lg shadow-xl whitespace-nowrap z-10 animate-bounce-short">
+                                    {wordObj.s.join("-")}
+                                    <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-black"></div>
+                                </div>
+                                )}
+                            </span>
+                            ))}
+                        </div>
+                        
+                        <div className="flex justify-end pt-4 border-t border-gray-100">
+                            <SpeechButton 
+                            text={sentence.text} 
+                            label="Read Sentence" 
+                            className="bg-purple-100 hover:bg-purple-200 px-6 py-2 rounded-full font-bold text-purple-700" 
+                            />
+                        </div>
+                        </div>
+                    </div>
+                    ))}
+                </div>
+                </div>
+            );
+        };
+
+        // --- Part C Component ---
+        const PhonicsInitialSection = () => {
+            return (
+                <div className="space-y-6 animate-fadeIn">
+                <div className="bg-pink-50 p-4 rounded-xl shadow-sm">
+                    <h2 className="text-2xl font-bold text-pink-800 flex items-center gap-2">
+                    <Star className="w-6 h-6" /> Part C: Initial Sounds
+                    </h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {Object.entries(PART_C_DATA).map(([key, group]) => (
+                    <div key={key} className="bg-white rounded-2xl shadow-md overflow-hidden border border-gray-100">
+                        <div className="bg-pink-100 p-3 flex justify-between items-center">
+                        <div className="flex items-center gap-3">
+                            <h3 className="text-xl font-black text-pink-700 tracking-wider">sound: {group.display}</h3>
+                            <span className="bg-pink-200 text-pink-800 px-2 py-1 rounded text-sm font-mono">{group.ipa}</span>
+                        </div>
+                        {/* Audio button removed */}
+                        </div>
+                        <div className="divide-y divide-gray-100">
+                        {group.words.map((word, idx) => {
+                            return (
+                            <div key={idx} className="p-4 flex items-center justify-between hover:bg-pink-50 transition-colors">
+                                <div className="flex items-center gap-4">
+                                <span className="text-3xl filter drop-shadow-sm">{word.emoji}</span>
+                                <span className="text-2xl font-bold text-gray-700">
+                                    {word.text.split('').map((char, i) => {
+                                    const isTarget = word.highlight && word.highlight.some(h => h.toLowerCase() === char.toLowerCase()) && i < 2; 
+                                    return (
+                                        <span key={i} className={isTarget ? "text-pink-600" : ""}>{char}</span>
+                                    )
+                                    })}
+                                </span>
+                                </div>
+                                {/* Lowered speed to 0.7 for easier listening */}
+                                <SpeechButton text={word.text} speed={0.7} className="opacity-50 hover:opacity-100" />
+                            </div>
+                            );
+                        })}
+                        </div>
+                    </div>
+                    ))}
+                </div>
+                </div>
+            );
+        };
+
+        // --- Part D Component ---
+        const PhonicsBlendingSection = () => {
+            const [slots, setSlots] = useState([null, null, null]);
+            const [activeSlot, setActiveSlot] = useState(0);
+            const [errorSlot, setErrorSlot] = useState(null); 
+
+            const handleLetterClick = (letter, type) => {
+                // Determine the type of the active slot
+                const isActiveSlotVowel = activeSlot === 1;
+                
+                // Strict Placement Rules
+                if (isActiveSlotVowel && type === 'consonant') {
+                    triggerErrorShake(activeSlot);
+                    return;
+                }
+
+                if (!isActiveSlotVowel && type === 'vowel') {
+                    triggerErrorShake(activeSlot);
+                    return;
+                }
+
+                // If validation passes, proceed
+                const newSlots = [...slots];
+                newSlots[activeSlot] = { letter, type };
+                setSlots(newSlots);
+                
+                // Auto advance
+                if (activeSlot < 2) {
+                    setActiveSlot(activeSlot + 1);
+                }
+            };
+
+            const triggerErrorShake = (index) => {
+                setErrorSlot(index);
+                setTimeout(() => setErrorSlot(null), 500); 
+            };
+
+            const clearSlots = () => {
+                setSlots([null, null, null]);
+                setActiveSlot(0);
+            };
+
+            const blendWord = () => {
+                const word = slots.map(s => s?.letter || '').join('');
+                if (!word) return;
+                
+                speakText(word, 0.8);
+            };
+
+            return (
+                <div className="space-y-8 animate-fadeIn h-full flex flex-col">
+                <div className="bg-indigo-50 p-4 rounded-xl shadow-sm">
+                    <h2 className="text-2xl font-bold text-indigo-800 flex items-center gap-2">
+                    <Layers className="w-6 h-6" /> Part D: CVC Blending
+                    </h2>
+                    <p className="text-indigo-600">Select a slot, then click the correct letter type (Vowel or Consonant) to build a word.</p>
+                </div>
+
+                {/* Letter Bank */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="bg-red-50 p-6 rounded-2xl border-2 border-red-100 text-center">
+                    <h3 className="text-red-800 font-bold mb-4 uppercase tracking-wider text-sm">Vowels (Sounds)</h3>
+                    <div className="flex flex-wrap justify-center gap-3">
+                        {PART_D_LETTERS.vowels.map(l => (
+                        <button
+                            key={l}
+                            onClick={() => handleLetterClick(l, 'vowel')}
+                            className="w-14 h-14 bg-white rounded-xl shadow-md text-2xl font-bold text-red-600 hover:bg-red-500 hover:text-white hover:scale-110 transition-all border-b-4 border-red-200 active:border-b-0 active:translate-y-1 relative"
+                        >
+                            {l}
+                        </button>
+                        ))}
+                    </div>
+                    </div>
+
+                    <div className="bg-blue-50 p-6 rounded-2xl border-2 border-blue-100 text-center">
+                    <h3 className="text-blue-800 font-bold mb-4 uppercase tracking-wider text-sm">Consonants (Sounds)</h3>
+                    <div className="flex flex-wrap justify-center gap-2">
+                        {PART_D_LETTERS.consonants.map(l => (
+                        <button
+                            key={l}
+                            onClick={() => handleLetterClick(l, 'consonant')}
+                            className="w-14 h-14 bg-white rounded-xl shadow-md text-2xl font-bold text-blue-600 hover:bg-blue-500 hover:text-white hover:scale-110 transition-all border-b-4 border-blue-200 active:border-b-0 active:translate-y-1"
+                        >
+                            {l}
+                        </button>
+                        ))}
+                    </div>
+                    </div>
+                </div>
+
+                {/* Blending Board */}
+                <div className="bg-gray-800 p-8 rounded-3xl shadow-2xl flex flex-col items-center gap-8 relative overflow-hidden">
+                    <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500"></div>
+                    
+                    <div className="flex gap-4 justify-center items-end">
+                    {slots.map((slot, index) => {
+                        const isVowelSlot = index === 1;
+                        const slotTypeStyles = isVowelSlot 
+                            ? 'bg-red-100 text-red-600 border-red-300' 
+                            : 'bg-blue-100 text-blue-600 border-blue-300';
+                        
+                        const isActive = activeSlot === index;
+                        const isError = errorSlot === index;
+
+                        return (
+                        <div key={index} className="flex flex-col items-center gap-2">
+                            <span className={`text-xs font-bold uppercase tracking-widest ${isVowelSlot ? 'text-red-300' : 'text-blue-300'}`}>
+                            {isVowelSlot ? 'Vowel' : 'Consonant'}
+                            </span>
+                            <button
+                            onClick={() => setActiveSlot(index)}
+                            className={`
+                                w-24 h-32 md:w-32 md:h-40 rounded-2xl flex items-center justify-center text-6xl md:text-7xl font-bold transition-all border-4
+                                ${slotTypeStyles}
+                                ${isActive ? 'ring-4 ring-yellow-400 scale-105 z-10 shadow-xl' : 'opacity-80 hover:opacity-100'}
+                                ${isError ? 'animate-shake ring-4 ring-red-500' : ''}
+                            `}
+                            >
+                            {slot ? slot.letter : ''}
+                            </button>
+                        </div>
+                        );
+                    })}
+                    </div>
+
+                    <div className="flex gap-4 w-full max-w-md">
+                    <button 
+                        onClick={clearSlots}
+                        className="flex-1 py-4 rounded-xl bg-gray-600 text-gray-300 font-bold hover:bg-gray-500 transition-colors flex items-center justify-center gap-2"
+                    >
+                        <Eraser size={20} /> Clear
+                    </button>
+                    <button 
+                        onClick={blendWord}
+                        disabled={slots.every(s => s === null)}
+                        className="flex-[2] py-4 rounded-xl bg-green-500 text-white font-bold text-xl shadow-lg hover:bg-green-400 transform hover:-translate-y-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2"
+                    >
+                        <Play size={24} fill="currentColor" /> Read It!
+                    </button>
+                    </div>
+                </div>
+                </div>
+            );
+        };
+
+        // --- Main App ---
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('A');
+
+            const renderContent = () => {
+                switch(activeTab) {
+                case 'A': return <VocabularySection />;
+                case 'B': return <SentenceSection />;
+                case 'C': return <PhonicsInitialSection />;
+                case 'D': return <PhonicsBlendingSection />;
+                default: return <VocabularySection />;
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-50 text-gray-900 font-sans selection:bg-yellow-200">
+                <div className="max-w-5xl mx-auto px-4 py-8">
+                    
+                    {/* Header */}
+                    <header className="mb-8 text-center">
+                    <h1 className="text-3xl md:text-4xl font-extrabold text-blue-900 mb-2">
+                        🦁 English Dictation Buddy
+                    </h1>
+                    <p className="text-gray-600">Primary 1. Unit 3 & Unit 5 Dictation Review</p>
+                    </header>
+
+                    {/* Navigation */}
+                    <nav className="flex flex-wrap justify-center gap-2 mb-8 bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
+                    {[
+                        { id: 'A', label: 'Part A', sub: 'Vocabulary', icon: <Book size={18} />, color: 'blue' },
+                        { id: 'B', label: 'Part B', sub: 'Sentences', icon: <MessageCircle size={18} />, color: 'purple' },
+                        { id: 'C', label: 'Part C', sub: 'Initial Sounds', icon: <Star size={18} />, color: 'pink' },
+                        { id: 'D', label: 'Part D', sub: 'Blending', icon: <Layers size={18} />, color: 'indigo' },
+                    ].map((tab) => (
+                        <button
+                        key={tab.id}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`
+                            relative px-4 py-3 md:px-6 md:py-3 rounded-xl flex items-center gap-3 transition-all duration-200
+                            ${activeTab === tab.id 
+                            ? `bg-${tab.color}-500 text-white shadow-md scale-105 font-bold` 
+                            : 'hover:bg-gray-100 text-gray-500'}
+                        `}
+                        >
+                        {tab.icon}
+                        <div className="text-left">
+                            <div className="text-xs opacity-80 uppercase tracking-wider">{tab.label}</div>
+                            <div className="text-sm md:text-base leading-none">{tab.sub}</div>
+                        </div>
+                        {activeTab === tab.id && (
+                            <div className={`absolute bottom-0 left-1/2 transform -translate-x-1/2 translate-y-2 w-2 h-2 rotate-45 bg-${tab.color}-500`}></div>
+                        )}
+                        </button>
+                    ))}
+                    </nav>
+
+                    {/* Content Area */}
+                    <main className="bg-white rounded-3xl shadow-xl border border-gray-100 p-4 md:p-8 min-h-[500px]">
+                    {renderContent()}
+                    </main>
+
+                    <footer className="text-center mt-12 text-gray-400 text-sm">
+                    Designed for Student Learning • 2025 • Created by lyliang
+                    </footer>
+
+                </div>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
